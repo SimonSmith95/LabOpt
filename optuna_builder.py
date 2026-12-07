@@ -500,17 +500,23 @@ def load_historical_trials(
         raw_params: dict = data["params"]
         values: List[float] = data["values"]
 
-        fp = _param_fingerprint(raw_params)
-        if fp in existing_fingerprints:
-            skipped += 1
-            continue
-
-        # Translate raw CSV params into the internal Optuna key space
+        # Translate raw CSV params into the internal Optuna key space *before*
+        # fingerprinting.  Trials are stored with internal keys (e.g.
+        # "param__range_idx", "param__in_range_0" for multi-subrange params),
+        # so the duplicate-detection fingerprint must also use internal keys to
+        # match what is already in study.trials.  Using raw_params here would
+        # cause a key-name mismatch for multi-subrange parameters and silently
+        # re-insert the same CSV rows on every Apply Objectives click.
         internal_params = _csv_params_to_internal(raw_params, config)
 
         # Only keep distributions that appear in internal_params
         trial_dists = {k: v for k, v in distributions.items() if k in internal_params}
         trial_params = {k: internal_params[k] for k in trial_dists}
+
+        fp = _param_fingerprint(trial_params)   # consistent with t.params storage
+        if fp in existing_fingerprints:
+            skipped += 1
+            continue
 
         trial_number = len(study.trials)
 

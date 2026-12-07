@@ -2231,7 +2231,16 @@ class MainWindow(QMainWindow):
 
     def _update_warnings(self) -> None:
         n_enabled = sum(1 for c in self._param_cards if c.get_config().enabled)
-        n_trials   = len(self._study.trials) if self._study else 0
+        # Count only COMPLETE trials — FAILED trials (created by the constraint-correct
+        # tell_batch path) are excluded from surrogate training and must not inflate
+        # the data-sufficiency count shown in warnings.
+        n_trials = (
+            sum(
+                1 for t in self._study.trials
+                if t.state == optuna.trial.TrialState.COMPLETE
+            )
+            if self._study else 0
+        )
         sampler    = self._sampler_combo.currentText()
         batch_size = self._batch_size_spin.value()
 
