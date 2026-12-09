@@ -24,6 +24,7 @@
    - 3.14 [Power Analysis — Sample Size Calculator](#314-power-analysis--sample-size-calculator)
    - 3.15 [Exporting Reports](#315-exporting-reports)
    - 3.16 [Surrogate Validation](#316-surrogate-validation)
+   - 3.17 [Data Workshop — Cleaning & Preparing Your Dataset](#317-data-workshop--cleaning--preparing-your-dataset)
 4. [Headless / Scripting Mode](#4-headless--scripting-mode)
 5. [Codebase Architecture](#5-codebase-architecture)
    - 5.1 [File Map](#51-file-map)
@@ -1194,6 +1195,102 @@ The backend is implemented in:
 - **`validation_worker.py`** — `ValidationWorker(QThread)` — runs the engine in a background thread; emits `progress_updated`, `validation_done`, `error_occurred` signals.
 
 Both files can be imported in headless scripts. See the module docstrings for the public API.
+
+---
+
+### 3.17 Data Workshop — Cleaning & Preparing Your Dataset
+
+The **Data** tab (left-hand panel) is a built-in data cleaning and inspection workspace.
+It lets you view, filter, and modify your experiment data *before* it is loaded into the
+surrogate model — without ever editing the original file on disk.
+
+#### How to open it
+
+Click the **Data** tab in the left-hand panel.  The table is populated automatically
+when you switch to this tab after loading a data file.
+
+---
+
+#### Load Options
+
+The top group controls how the file is read from disk.
+
+| Setting | Purpose |
+|---------|---------|
+| **Format** | Read-only display of the detected file format (CSV, Excel, etc.). |
+| **Delimiter** | Column separator for text files. `Auto-detect` works for most cases. |
+| **Decimal** | Decimal point character — use `Comma ( , )` for Swedish/EU locale files. |
+| **Encoding** | Character encoding — `Auto-detect` tries UTF-8-BOM, UTF-8 then Latin-1. |
+| **Sheet / Key** | Worksheet selector (Excel only). Hidden for single-sheet workbooks. |
+| **Header row** | 0-based row index of the column headers. |
+
+Click **Reload with these settings** to re-read the file using the options above.
+
+> **Tip:** If your columns appear merged or the data looks garbled, try changing the
+> Delimiter or Encoding and clicking Reload.
+
+---
+
+#### Row Filter
+
+Three toggle buttons let you focus the table view:
+
+- **All** — show every row (default)
+- **Accepted** — show only rows that will be loaded as training trials
+- **Rejected** — show only rows that are excluded, with a reason sub-filter
+
+The **Reason** dropdown narrows rejected rows further (e.g. "Missing objective",
+"Duplicate parameters", etc.).  The summary line below the toggles shows the
+accepted/rejected counts at a glance.
+
+Rows are classified by running the same logic as **Apply Objectives →** — so what you
+see in the Data tab exactly matches what the surrogate will see.
+
+---
+
+#### Column Tools
+
+Select the column to operate on from the **Target column** dropdown (populated from
+the currently loaded dataset).  You can also type a column name manually.
+
+| Button | Action |
+|--------|--------|
+| **Rename Column…** | Rename the selected column. |
+| **Drop Column** | Remove the column from the working dataset (recorded in the edit log). |
+| **Fill Empty Cells…** | Replace NaN / blank cells with Mean, Median, Zero, Forward-fill, Back-fill, or a Constant value. |
+| **Set type → Apply** | Convert the column to Numeric, Integer, Text/categorical, or Boolean. |
+| **Find / Highlight Duplicates** | Re-run duplicate detection and refresh the Status column. |
+
+> All column operations are **non-destructive** — they are recorded in the edit log
+> and can be undone by clicking **Reset to File**.
+
+---
+
+#### Edit Log & Actions
+
+| Button | What it does |
+|--------|-------------|
+| **Preview Rejection Status** | Re-evaluate which rows will be accepted without committing to the study. |
+| **Apply to Study** | Commit the edited dataset to the surrogate: saves the edit log, rebuilds the study from the cleaned data. |
+| **Reset to File** | Discard all pending edits and reload the raw file. The edit log is cleared. |
+
+The edit log label shows the number of pending operations and a brief summary.
+Operations are persisted to the session file so they survive app restarts.
+
+---
+
+#### Typical workflow
+
+1. Load your experiment file via **File → Load Data File…** (or during New Session).
+2. Switch to the **Data** tab to inspect the data.
+3. Use the Row Filter to identify and understand rejected rows.
+4. Use Column Tools to rename, drop, fill, or retype columns as needed.
+5. Click **Preview Rejection Status** to see the effect of your edits.
+6. When satisfied, click **Apply to Study** to rebuild the surrogate with the cleaned data.
+7. Use **Reset to File** at any time to start over with the raw file.
+
+> **Note:** Applying edits via the Data tab rebuilds the surrogate from the edited
+> dataset only — it does not modify your original file on disk.
 
 ---
 

@@ -127,6 +127,17 @@ class SessionState:
     # ── DoE phase ──────────────────────────────────────────────────────────
     doe_state: Optional[DoEState] = None
 
+    # ── Data Workshop ───────────────────────────────────────────────────────
+    # LoadOptions.to_dict() — serialised file-loading parameters (delimiter,
+    # decimal, encoding, sheet, header row).  Empty dict → all auto-detect.
+    load_options: dict = field(default_factory=dict)
+
+    # DataEditLog.to_list() — ordered replay log of user data edits.
+    # Replayed on the source file every time the session is loaded so the
+    # user's cleaning steps are automatically reproduced, even on a
+    # different machine.  Empty list → no edits.
+    data_edits: list = field(default_factory=list)
+
     # ── Serialisation ──────────────────────────────────────────────────────
 
     def to_dict(self) -> dict:
@@ -142,6 +153,8 @@ class SessionState:
             "owner": self.owner,
             "description": self.description,
             "doe_state": self.doe_state.to_dict() if self.doe_state is not None else None,
+            "load_options": self.load_options,
+            "data_edits": self.data_edits,
         }
 
     @classmethod
@@ -159,6 +172,8 @@ class SessionState:
             owner=d.get("owner", ""),
             description=d.get("description", ""),
             doe_state=DoEState.from_dict(doe_raw) if doe_raw is not None else None,
+            load_options=d.get("load_options", {}),
+            data_edits=d.get("data_edits", []),
         )
 
     # ── Convenience ────────────────────────────────────────────────────────
