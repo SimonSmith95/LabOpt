@@ -6,7 +6,7 @@ Lets the user define, edit and delete parameter constraints.
 Each constraint is a named rule with four parts:
 
     expression   — arithmetic formula over parameter names,
-                   e.g. "CsPbI + FAPbI + MAPbI"  or  "temp * time"
+                   e.g. "compA + compB + compC"  or  "temp * time"
     operator     — one of  =  <=  >=
     target       — numeric right-hand-side value
     residual     — (equality only) the parameter that will be auto-computed
@@ -18,12 +18,14 @@ No arbitrary Python — expressions are parsed via ``ast`` and evaluated safely.
 """
 from __future__ import annotations
 
+import re as _re
 from typing import List, Optional
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, QStringListModel, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QCompleter,
     QComboBox,
     QDialog,
     QDialogButtonBox,
@@ -94,9 +96,21 @@ class _ConstraintEditDialog(QDialog):
         # Expression
         self._expr_edit = QLineEdit(c.expression if c else "")
         self._expr_edit.setPlaceholderText(
-            "e.g.  CsPbI + FAPbI + MAPbI   or   temp * time"
+            "e.g.  compA + compB + compC   or   temp * time"
         )
         form.addRow("Expression:", self._expr_edit)
+
+        # Autocomplete for parameter names inside the expression
+        if self._param_names:
+            self._expr_completer = QCompleter(self._expr_edit)
+            self._expr_completer.setModel(QStringListModel(self._param_names))
+            self._expr_completer.setCaseSensitivity(Qt.CaseInsensitive)
+            self._expr_completer.setCompletionMode(QCompleter.PopupCompletion)
+            # Insert only the matched portion (not the whole text)
+            self._expr_completer.activated.connect(self._on_expr_completion)
+            self._expr_edit.textEdited.connect(self._update_expr_completer)
+        else:
+            self._expr_completer = None
 
         # Operator
         self._op_combo = QComboBox()
@@ -149,6 +163,39 @@ class _ConstraintEditDialog(QDialog):
         layout.addWidget(btns)
 
         self._on_op_changed(self._op_combo.currentText())
+
+    # ── Autocomplete helpers ──────────────────────────────────────────────────
+
+    def _update_expr_completer(self, text: str) -> None:
+        """Show column-name suggestions for the word currently being typed."""
+        if self._expr_completer is None:
+            return
+        pos = self._expr_edit.cursorPosition()
+        m = _re.search(r'[A-Za-z_][A-Za-z0-9_]*$', text[:pos])
+        if m:
+            self._expr_completer.setCompletionPrefix(m.group(0))
+            popup = self._expr_completer.popup()
+            popup.setCurrentIndex(
+                self._expr_completer.completionModel().index(0, 0)
+            )
+            cr = self._expr_edit.cursorRect()
+            cr.setWidth(
+                popup.sizeHintForColumn(0)
+                + popup.verticalScrollBar().sizeHint().width()
+            )
+            self._expr_completer.complete(cr)
+        else:
+            self._expr_completer.popup().hide()
+
+    def _on_expr_completion(self, completion: str) -> None:
+        """Replace the current word-token with the selected completion."""
+        text = self._expr_edit.text()
+        pos  = self._expr_edit.cursorPosition()
+        m = _re.search(r'[A-Za-z_][A-Za-z0-9_]*$', text[:pos])
+        if m:
+            new_text = text[: m.start()] + completion + text[pos:]
+            self._expr_edit.setText(new_text)
+            self._expr_edit.setCursorPosition(m.start() + len(completion))
 
     # ── Slots ───────────────────────────────────────────────────────────────
 

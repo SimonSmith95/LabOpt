@@ -59,10 +59,16 @@ from csv_loader import (
     aggregate_replicates,
     extract_param_defaults,
     get_excel_sheet_names,
+    get_file_sheet_names,
     infer_context_defaults,
     load_csv,
+    load_file,
     load_trials_from_csv,
+    LoadOptions,
 )
+from data_edit_log import DataEditLog, DataEditOp
+from data_table_widget import DataTableWidget
+from data_workshop_widget import DataWorkshopWidget
 from report_generator import (
     export_plots_as_png,
     generate_csv_report,
@@ -622,6 +628,16 @@ class MainWindow(QMainWindow):
         # Stored so the user can open a detail dialog at any time.
         self._last_skip_log: List[dict] = []
 
+        # ── Data Workshop state ────────────────────────────────────────────
+        # Raw DataFrame as loaded from disk (never modified by user edits)
+        self._df_raw: Optional[pd.DataFrame] = None
+        # Ordered log of reproducible edit operations (renamed cols, dropped
+        # cols, cell overwrites, etc.) — persisted to session JSON
+        self._edit_log: DataEditLog = DataEditLog()
+        # Widgets — set when _build_left_dock / _build_centre run
+        self._data_workshop: Optional[DataWorkshopWidget] = None
+        self._data_table: Optional[DataTableWidget] = None
+
         # ── Pending project identity (set by NewSessionDialog, consumed by _action_apply_objectives) ──
         self._pending_project_name: str = ""
         self._pending_owner: str = ""
@@ -693,6 +709,26 @@ class MainWindow(QMainWindow):
 
         file_menu.addSeparator()
 
+        load_csv_act = QAction("Load Data File…", self)
+        load_csv_act.setShortcut("Ctrl+L")
+        load_csv_act.setToolTip(
+            "Open a CSV or Excel file to load as the experiment dataset.\n"
+            "The file will be shown in the Data tab for review and cleaning."
+        )
+        load_csv_act.triggered.connect(self._action_load_csv)
+        file_menu.addAction(load_csv_act)
+
+        reload_csv_act = QAction("Reload Data File", self)
+        reload_csv_act.setShortcut("Ctrl+R")
+        reload_csv_act.setToolTip(
+            "Reload the current data file from disk.\n"
+            "Useful when the file has been updated externally."
+        )
+        reload_csv_act.triggered.connect(self._action_reload_csv)
+        file_menu.addAction(reload_csv_act)
+
+        file_menu.addSeparator()
+
         save_cfg_act = QAction("Save Config…", self)
         save_cfg_act.triggered.connect(self._action_save_config)
         file_menu.addAction(save_cfg_act)
@@ -757,50 +793,12 @@ class MainWindow(QMainWindow):
     # ══════════════════════════════════════════════════════════════════════
 
     def _build_toolbar(self) -> None:
-        # ── Logo toolbar — sits above the CSV toolbar ──────────────────────
-        _logo_path = os.path.join(
-            getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__))),
-            "LabOpt_logo.png",
-        )
-        if os.path.exists(_logo_path):
-            logo_tb = QToolBar("Logo", self)
-            logo_tb.setMovable(False)
-            logo_tb.setFloatable(False)
-            # Stretch a spacer on each side so the logo is centered
-            #_left_spacer = QWidget()
-            #_left_spacer.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
-            #logo_tb.addWidget(_left_spacer)
-
-            _logo_lbl = QLabel()
-            _logo_lbl.setContentsMargins(12, 4, 0, 4)
-            _pm = QPixmap(_logo_path)
-            if not _pm.isNull():
-                _pm = _pm.scaledToHeight(72, Qt.SmoothTransformation)
-                _logo_lbl.setPixmap(_pm)
-            _logo_lbl.setContentsMargins(0, 4, 0, 4)
-            logo_tb.addWidget(_logo_lbl)
-            _right_spacer = QWidget()
-            _right_spacer.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
-            logo_tb.addWidget(_right_spacer)
-            self.addToolBar(Qt.TopToolBarArea, logo_tb)
-            self.addToolBarBreak(Qt.TopToolBarArea)
-
-        # ── CSV / action toolbar ───────────────────────────────────────────
-        tb = QToolBar("CSV", self)
+        # ── Action toolbar — path label + pending results button ───────────
+        tb = QToolBar("Main", self)
         tb.setMovable(False)
         self.addToolBar(tb)
 
-        load_csv_act = QAction("Load CSV…", self)
-        load_csv_act.setShortcut("Ctrl+L")
-        load_csv_act.triggered.connect(self._action_load_csv)
-        tb.addAction(load_csv_act)
-
-        reload_csv_act = QAction("Reload CSV", self)
-        reload_csv_act.setShortcut("Ctrl+R")
-        reload_csv_act.triggered.connect(self._action_reload_csv)
-        tb.addAction(reload_csv_act)
-
-        self._csv_path_label = QLabel("  No CSV loaded")
+        self._csv_path_label = QLabel("  No data file loaded")
         self._csv_path_label.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
         tb.addWidget(self._csv_path_label)
 
@@ -1181,6 +1179,26 @@ class MainWindow(QMainWindow):
         self._doe_widget.readiness_changed.connect(self._on_doe_readiness_changed)
         self._doe_widget.start_bo_requested.connect(self._on_start_bo_from_doe)
 
+        # ══════════════════════════════════════════════════════════════
+        # Tab 3 — Data Workshop
+        # Controls for loading, cleaning, and previewing the dataset.
+        # The editable table lives in the centre stack (DataTableWidget).
+        # ══════════════════════════════════════════════════════════════
+        self._data_workshop = DataWorkshopWidget(parent=self)
+        self._left_tabs.addTab(self._data_workshop, "Data")
+
+        # Wire up all DataWorkshopWidget signals
+        self._data_workshop.reload_requested.connect(self._on_workshop_reload)
+        self._data_workshop.preview_requested.connect(self._on_workshop_preview)
+        self._data_workshop.apply_requested.connect(self._on_workshop_apply)
+        self._data_workshop.reset_requested.connect(self._on_workshop_reset)
+        self._data_workshop.filter_changed.connect(self._on_workshop_filter)
+        self._data_workshop.fill_col_requested.connect(self._on_workshop_fill_col)
+        self._data_workshop.set_dtype_requested.connect(self._on_workshop_set_dtype)
+        self._data_workshop.find_duplicates_requested.connect(self._on_workshop_preview)
+        self._data_workshop.col_renamed_from_tools.connect(self._on_workshop_col_rename)
+        self._data_workshop.col_dropped_from_tools.connect(self._on_workshop_col_drop)
+
         self._left_tabs.currentChanged.connect(self._on_left_tab_changed)
 
         self._left_dock.setWidget(outer)
@@ -1273,6 +1291,15 @@ class MainWindow(QMainWindow):
         # Shown when the user switches to the DoE tab (outer tab 2).
         self._doe_panel = self._build_doe_panel()
         self._centre_stack.addWidget(self._doe_panel)
+
+        # ── Data Workshop table (editable, with status column) ────────────
+        # Shown when the user switches to the Data tab (outer tab 3).
+        self._data_table = DataTableWidget(parent=self)
+        self._data_table.cell_edited.connect(self._on_data_table_cell_edited)
+        self._data_table.col_renamed.connect(self._on_workshop_col_rename)
+        self._data_table.col_dropped.connect(self._on_workshop_col_drop)
+        self._data_table.col_type_changed.connect(self._on_workshop_set_dtype)
+        self._centre_stack.addWidget(self._data_table)
 
         vbox.addWidget(self._centre_stack)
 
@@ -1645,12 +1672,22 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self, "CSV Error", str(exc))
             return
         _log.info("CSV loaded: %s  (%d rows × %d cols)", path, len(df), len(df.columns))
-        self._df = df
+        self._df     = df
+        self._df_raw = df.copy()   # Data Workshop raw reference
         self._csv_path = path
         if self._session_state:
             self._session_state.csv_path = path
         self._csv_path_label.setText(f"  {os.path.basename(path)}")
         self._populate_objectives_selector(df)
+
+        # Update Data Workshop controls
+        if self._data_workshop is not None:
+            self._data_workshop.set_file_path(path)
+            self._data_workshop.set_edit_log_count(
+                len(self._edit_log),
+                [f"{op.op}: {op.params}" for op in self._edit_log.ops],
+            )
+
         self._set_status("CSV loaded")
 
     def _populate_objectives_selector(self, df: pd.DataFrame) -> None:
@@ -1686,7 +1723,7 @@ class MainWindow(QMainWindow):
         ctx_header = QLabel("Context variables (uncontrollable conditions):")
         ctx_header.setToolTip(
             "Mark columns that are measured environmental conditions you cannot\n"
-            "control (e.g. humidity, atmospheric pressure, reagent purity).\n"
+            "control (e.g. temperature, ambient_pressure, batch_age).\n"
             "The surrogate will learn from them without suggesting their values."
         )
         ctx_header.setStyleSheet("color: #a6e3a1; font-size: 11px;")
@@ -1744,7 +1781,7 @@ class MainWindow(QMainWindow):
         constraint_btn.setToolTip(
             "Define rules that constrain how parameter values relate to each other.\n"
             "Examples:\n"
-            "  • CsPbI + FAPbI + MAPbI = 1  (compositional fractions)\n"
+            "  • a + b + c = 1  (compositional fractions must sum to 1)\n"
             "  • temp * time ≤ 50000  (processing budget)"
         )
         constraint_btn.clicked.connect(self._action_open_constraints)
@@ -2599,6 +2636,12 @@ class MainWindow(QMainWindow):
         dlg = NewSessionDialog(parent=self)
         if dlg.exec() != QDialog.Accepted:
             return
+
+        # Clear all data from the previous session before setting up the new one.
+        # This ensures no param cards, dead regions, data table rows, results,
+        # or any other view retains stale data from the old session.
+        self._reset_ui_for_new_session()
+
         # Store project identity so _action_apply_objectives can pass it to create_new_session
         self._pending_project_name = dlg.project_name
         self._pending_owner = dlg.owner
@@ -2709,6 +2752,66 @@ class MainWindow(QMainWindow):
         except Exception:
             pass
 
+        # ── Reset Data Workshop state ───────────────────────────────────────
+        self._df_raw   = None
+        self._edit_log.clear()
+        if self._data_table is not None:
+            try:
+                self._data_table.load_data(pd.DataFrame(), None)
+            except Exception:
+                pass
+        if self._data_workshop is not None:
+            try:
+                self._data_workshop.set_edit_log_count(0)
+                self._data_workshop.set_rejection_summary(0, {})
+                self._data_workshop.set_column_list([])
+                self._data_workshop._fmt_lbl.setText("—")
+            except Exception:
+                pass
+
+        # ── Clear param cards (removes dead regions too) ────────────────────
+        for card in self._param_cards:
+            try:
+                card.deleteLater()
+            except Exception:
+                pass
+        self._param_cards.clear()
+        self._placeholder_lbl.show()
+
+        # ── Clear objectives selector ────────────────────────────────────────
+        while self._obj_inner_layout.count():
+            item = self._obj_inner_layout.takeAt(0)
+            if item.widget():
+                item.widget().deleteLater()
+        self._obj_col_rows = []
+        self._ctx_col_checkboxes = []
+        # Restore the default "no CSV loaded" content
+        self._obj_inner_layout.addWidget(
+            QLabel("Load a CSV to configure objectives, or define a study from scratch:")
+        )
+        _reset_define_btn = QPushButton("Define Study Manually…")
+        _reset_define_btn.setToolTip(
+            "Define parameters, objectives, and context variables without loading a CSV.\n"
+            "Useful for brand-new studies where no data exists yet.\n"
+            "You can then use the 🧪 DoE tab to generate experiment points."
+        )
+        _reset_define_btn.clicked.connect(self._action_define_study_manually)
+        self._obj_inner_layout.addWidget(_reset_define_btn)
+
+        # ── Reset study and session state ────────────────────────────────────
+        self._study         = None
+        self._session_state = None
+        self._invalid_trial_numbers.clear()
+        self._ask_btn.setEnabled(False)
+        self._pause_btn.setEnabled(False)
+        self._pause_btn.setText("Pause")
+
+        # ── Reset DoE widget ─────────────────────────────────────────────────
+        try:
+            self._doe_widget.refresh(None, None)
+        except Exception:
+            pass
+
     def _load_session_from_path(self, path: str) -> None:
         self._reset_ui_for_new_session()
         try:
@@ -2749,11 +2852,31 @@ class MainWindow(QMainWindow):
         self._ask_btn.setEnabled(True)
         self._refresh_recent_menu()
 
+        # ── Restore Data Workshop edit log and load options ────────────────
+        self._edit_log = DataEditLog.from_list(state.data_edits or [])
+        if state.load_options and self._data_workshop is not None:
+            try:
+                self._data_workshop.set_load_options(
+                    LoadOptions.from_dict(state.load_options)
+                )
+            except Exception:
+                pass
+
         # Load CSV if path is still valid
         if state.csv_path and os.path.exists(state.csv_path):
             try:
-                df = load_csv(state.csv_path)
-                self._df = df
+                # Use saved LoadOptions for the initial load (respects custom
+                # delimiter / decimal / encoding settings the user chose)
+                if state.load_options:
+                    try:
+                        opts = LoadOptions.from_dict(state.load_options)
+                        df = load_file(state.csv_path, opts)
+                    except Exception:
+                        df = load_csv(state.csv_path)
+                else:
+                    df = load_csv(state.csv_path)
+                self._df     = df
+                self._df_raw = df.copy()   # Data Workshop raw reference
                 self._csv_path = state.csv_path
                 self._csv_path_label.setText(f"  {os.path.basename(state.csv_path)}")
                 self._populate_objectives_selector(df)
@@ -2778,6 +2901,13 @@ class MainWindow(QMainWindow):
                 if self._repl_tol_le is not None:
                     self._repl_tol_le.setText(str(cfg.replicate_tolerance))
                     self._repl_tol_le.setEnabled(cfg.replicate_aggregation)
+                # Update Data Workshop sidebar info
+                if self._data_workshop is not None:
+                    self._data_workshop.set_file_path(state.csv_path)
+                    self._data_workshop.set_edit_log_count(
+                        len(self._edit_log),
+                        [f"{op.op}: {op.params}" for op in self._edit_log.ops],
+                    )
             except Exception:
                 pass
 
@@ -2999,6 +3129,7 @@ class MainWindow(QMainWindow):
           1 — Analysis  → depends on active inner sub-tab (Dataset Health /
                           Trials / Best-Pareto / Power Analysis)
           2 — DoE       → DoE pairplot + coverage metrics
+          3 — Data      → editable DataTableWidget
 
         Uses setCurrentWidget() so the correct page is shown regardless of the
         order widgets were inserted into the stack.
@@ -3008,6 +3139,15 @@ class MainWindow(QMainWindow):
         elif index == 2:  # DoE
             self._refresh_doe_panel()
             self._centre_stack.setCurrentWidget(self._doe_panel)
+        elif index == 3 and self._data_table is not None:  # Data Workshop
+            self._centre_stack.setCurrentWidget(self._data_table)
+            if self._df is not None:
+                # Ensure df_raw is set
+                if self._df_raw is None:
+                    self._df_raw = self._df.copy()
+                # Populate table if it's currently empty (first visit or after session reset)
+                if self._data_table._model.total_rows == 0:
+                    self._workshop_populate_table()
         else:             # Settings (index 0) or any other
             self._centre_stack.setCurrentWidget(self._scroll)
 
@@ -4070,15 +4210,9 @@ class MainWindow(QMainWindow):
         """
         Append actual compositions + measured objective values to the experiment CSV.
 
-        Parameters
-        ----------
-        results : list of dicts, each containing
-            ``actual_params`` (edited compositions),
-            ``nominal_params`` (original suggestion),
-            ``values``         (measured objective values).
-
-        The CSV is updated in-place.  Failures are non-fatal — a warning is
-        shown but the submission continues.
+        Handles file-lock errors (e.g. file open in Excel) with a Retry/Skip dialog
+        so the user can close the conflicting program and retry without losing data.
+        Results are always submitted to the Optuna study regardless of CSV outcome.
         """
         if not self._csv_path or not os.path.exists(self._csv_path):
             return   # no CSV to append to
@@ -4087,38 +4221,72 @@ class MainWindow(QMainWindow):
         cfg = self._session_state.study_config
         obj_cols = [o.column_name for o in cfg.objectives]
 
-        try:
-            rows = []
-            for r in results:
-                # Prefer actual (lab-measured) compositions; fall back to nominal
-                params = r.get("actual_params") or r.get("nominal_params") or {}
-                row: dict = dict(params)
-                for i, v in enumerate(r.get("values", [])):
-                    col = obj_cols[i] if i < len(obj_cols) else f"objective_{i}"
-                    row[col] = v
-                rows.append(row)
+        # ── Build the rows to append (pure Python — no I/O) ───────────────
+        rows = []
+        for r in results:
+            params = r.get("actual_params") or r.get("nominal_params") or {}
+            row: dict = dict(params)
+            for i, v in enumerate(r.get("values", [])):
+                col = obj_cols[i] if i < len(obj_cols) else f"objective_{i}"
+                row[col] = v
+            rows.append(row)
 
-            if not rows:
-                return
+        if not rows:
+            return
 
+        def _do_write() -> pd.DataFrame:
+            """Read → merge → write.  Raises on any I/O error."""
             df_existing = pd.read_csv(self._csv_path)
             df_new      = pd.DataFrame(rows)
-            # Align columns — add missing columns as NaN
             for c in df_existing.columns:
                 if c not in df_new.columns:
                     df_new[c] = float("nan")
-            df_new = df_new[df_existing.columns]   # same column order
+            df_new = df_new[df_existing.columns]
             df_combined = pd.concat([df_existing, df_new], ignore_index=True)
             df_combined.to_csv(self._csv_path, index=False)
-            # Refresh our in-memory copy
-            self._df = df_combined
-        except Exception as exc:
-            QMessageBox.warning(
+            return df_combined
+
+        last_exc_msg = ""
+        while True:
+            try:
+                df_combined = _do_write()
+                self._df = df_combined
+                return   # success
+            except PermissionError as exc:
+                last_exc_msg = str(exc)
+                is_lock = True
+            except OSError as exc:
+                last_exc_msg = str(exc)
+                is_lock = "access" in last_exc_msg.lower() or "locked" in last_exc_msg.lower()
+            except Exception as exc:
+                last_exc_msg = str(exc)
+                is_lock = False
+
+            if is_lock:
+                msg = (
+                    f"The CSV file appears to be open in another program (e.g. Excel):\n"
+                    f"  {os.path.basename(self._csv_path)}\n\n"
+                    f"Results were recorded in the study but could not be written to the CSV.\n\n"
+                    f"Please close the file in other programs, then click Retry.\n"
+                    f"Click Skip to continue without updating the CSV (you can add results manually later)."
+                )
+            else:
+                msg = (
+                    f"Could not write results to the CSV file:\n{last_exc_msg}\n\n"
+                    f"Results were recorded in the study database.\n"
+                    f"Click Retry to try again, or Skip to continue."
+                )
+
+            reply = QMessageBox.warning(
                 self,
-                "CSV Update Warning",
-                f"Results were submitted to Optuna, but could not be appended "
-                f"to the CSV:\n{exc}\n\nYou can add them manually if needed.",
+                "CSV Write Failed",
+                msg,
+                QMessageBox.Retry | QMessageBox.Ignore,
+                QMessageBox.Retry,
             )
+            if reply != QMessageBox.Retry:
+                break   # user chose Skip/Ignore — give up gracefully
+            # else: loop continues and tries again
 
     def _refresh_design_space(
         self, suggestions: Optional[List[dict]] = None
@@ -4449,6 +4617,337 @@ class MainWindow(QMainWindow):
         dlg.exec()
 
     # ══════════════════════════════════════════════════════════════════════
+    # Data Workshop handlers
+    # ══════════════════════════════════════════════════════════════════════
+
+    def _build_workshop_skip_map(
+        self, df: "pd.DataFrame"
+    ) -> "Optional[dict]":
+        """
+        Build a ``{1-based_row: reason_str}`` dict from ``load_trials_from_csv``
+        for the Data Workshop status column.
+
+        Returns ``None`` when no study / objectives are configured yet
+        (the status column will show "– No study" for all rows).
+        """
+        if self._session_state is None:
+            return None
+        cfg = self._session_state.study_config
+        if not cfg.objectives:
+            return None
+        skip_log: List[dict] = []
+        try:
+            load_trials_from_csv(df, cfg, skip_log=skip_log)
+        except Exception:
+            return None
+        skip_map: dict = {}
+        for entry in skip_log:
+            skip_map[entry["row"]] = entry["reason"]
+        return skip_map
+
+    def _workshop_populate_table(self) -> None:
+        """
+        Populate the DataTableWidget with the current edited DataFrame and
+        rejection status.  Called when the Data tab becomes visible for the
+        first time (or after a reload / apply / reset).
+        """
+        if self._data_table is None or self._data_workshop is None:
+            return
+
+        # Apply edit log to raw data
+        if self._df_raw is not None and self._edit_log:
+            df_edited, warnings = self._edit_log.apply(self._df_raw)
+        elif self._df is not None:
+            df_edited = self._df.copy()
+            warnings = []
+        else:
+            return
+
+        skip_map = self._build_workshop_skip_map(df_edited)
+        self._data_table.load_data(df_edited, skip_map, warnings or None)
+
+        # Update left-dock sidebar counts and column dropdown
+        from collections import Counter as _C
+        counts = _C(skip_map.values()) if skip_map else {}
+        self._data_workshop.set_rejection_summary(
+            len(df_edited), dict(counts)
+        )
+        self._data_workshop.set_edit_log_count(
+            len(self._edit_log),
+            [f"{op.op}: {op.params}" for op in self._edit_log.ops],
+        )
+        if not df_edited.empty:
+            self._data_workshop.set_column_list(list(df_edited.columns))
+        if self._csv_path:
+            self._data_workshop.set_file_path(self._csv_path)
+
+    def _on_workshop_reload(self, options_dict: dict) -> None:
+        """Reload the file from disk with new LoadOptions."""
+        if not self._csv_path:
+            return
+        try:
+            opts = LoadOptions.from_dict(options_dict)
+            df = load_file(self._csv_path, opts)
+        except Exception as exc:
+            from PySide6.QtWidgets import QMessageBox
+            QMessageBox.critical(self, "Reload Error", str(exc))
+            return
+
+        self._df_raw = df.copy()
+        self._df     = df.copy()
+
+        # Persist load_options to session
+        if self._session_state:
+            self._session_state.load_options = options_dict
+            SessionManager.save(self._session_state)
+
+        self._workshop_populate_table()
+        self._set_status(
+            f"File reloaded with custom options: "
+            f"delim={options_dict.get('delimiter','auto')}, "
+            f"decimal={options_dict.get('decimal','auto')}"
+        )
+
+    def _on_workshop_preview(self) -> None:
+        """Re-evaluate rejection status without committing to the study."""
+        if self._data_table is None:
+            return
+        df = self._data_table.get_dataframe()
+        skip_map = self._build_workshop_skip_map(df)
+        # Refresh only the skip_map — keep the user's edits in the table
+        self._data_table.load_data(df, skip_map)
+
+        from collections import Counter as _C
+        counts = _C(skip_map.values()) if skip_map else {}
+        if self._data_workshop:
+            self._data_workshop.set_rejection_summary(len(df), dict(counts))
+        self._set_status("Rejection status preview updated.")
+
+    def _on_workshop_apply(self) -> None:
+        """
+        Commit the current edited DataFrame to the study.
+        1. Save edit log to session.
+        2. Reload trials from edited data.
+        3. Rebuild the surrogate model.
+        """
+        if self._data_table is None or self._session_state is None or self._study is None:
+            from PySide6.QtWidgets import QMessageBox
+            QMessageBox.warning(
+                self, "Cannot Apply",
+                "A session with objectives must be active before applying data edits."
+            )
+            return
+
+        df_edited = self._data_table.get_dataframe()
+
+        # Save edit log to session JSON
+        self._session_state.data_edits = self._edit_log.to_list()
+        SessionManager.save(self._session_state)
+
+        # Rebuild the study from the edited DataFrame
+        cfg = self._session_state.study_config
+        trial_dicts = load_trials_from_csv(df_edited, cfg)
+        try:
+            self._study = rebuild_study_without_trials(
+                cfg,
+                self._session_state.storage_path,
+                self._session_state.study_name,
+                trial_dicts,
+            )
+        except Exception as exc:
+            from PySide6.QtWidgets import QMessageBox
+            QMessageBox.critical(self, "Apply Error", str(exc))
+            return
+
+        # Update main app df to the edited version
+        self._df = df_edited
+
+        self._refresh_results_tables()
+        self._update_status_bar()
+        n_loaded = len(trial_dicts)
+        self._set_status(
+            f"Data Workshop applied: {n_loaded} trials loaded from edited dataset."
+        )
+        _log.info("Data Workshop applied: %d trials.", n_loaded)
+
+        # Refresh preview
+        self._on_workshop_preview()
+
+    def _on_workshop_reset(self) -> None:
+        """Clear the edit log and reload the raw file."""
+        self._edit_log.clear()
+
+        # Reload raw file
+        if self._df_raw is not None:
+            self._df = self._df_raw.copy()
+        elif self._csv_path:
+            try:
+                self._df = load_csv(self._csv_path)
+                self._df_raw = self._df.copy()
+            except Exception:
+                pass
+
+        # Persist cleared edit log to session
+        if self._session_state:
+            self._session_state.data_edits = []
+            SessionManager.save(self._session_state)
+
+        self._workshop_populate_table()
+        self._set_status("Data Workshop reset to original file.")
+
+    def _on_workshop_filter(self, mode: str, reason: str) -> None:
+        """Forward filter changes to the DataTableWidget."""
+        if self._data_table is not None:
+            self._data_table.set_filter(mode, reason)
+
+    def _on_workshop_fill_col(self, col: str, method: str, value: object) -> None:
+        """Fill empty cells in a column and record the operation in the edit log."""
+        if self._data_table is None:
+            return
+        df = self._data_table.get_dataframe()
+        if col not in df.columns:
+            return
+
+        # Push to edit log
+        op = DataEditLog.fill_col(col, method, value)
+        self._edit_log.push(op)
+
+        # Apply to the current in-memory df inside the table
+        df_copy = df.copy()
+        series = df_copy[col]
+        if method == "mean":
+            fill_val = series.mean()
+        elif method == "median":
+            fill_val = series.median()
+        elif method == "zero":
+            fill_val = 0
+        elif method == "constant":
+            fill_val = value
+        elif method == "ffill":
+            df_copy[col] = series.ffill()
+            fill_val = None
+        elif method == "bfill":
+            df_copy[col] = series.bfill()
+            fill_val = None
+        else:
+            fill_val = None
+
+        if fill_val is not None:
+            df_copy[col] = series.fillna(fill_val)
+
+        # Update the model
+        from data_table_widget import DataTableModel
+        self._data_table._model.set_data(df_copy, None)
+        skip_map = self._build_workshop_skip_map(df_copy)
+        self._data_table._model.set_data(df_copy, skip_map)
+        self._data_table._update_status_label()
+        self._data_table._update_pagination_ui()
+
+        if self._data_workshop:
+            self._data_workshop.set_edit_log_count(
+                len(self._edit_log),
+                [f"{op2.op}: {op2.params}" for op2 in self._edit_log.ops],
+            )
+        self._set_status(
+            f"Filled empty cells in '{col}' with {method}."
+        )
+
+    def _on_workshop_set_dtype(self, col: str, dtype: str) -> None:
+        """Change a column's data type and record the operation in the edit log."""
+        if self._data_table is None:
+            return
+        df = self._data_table.get_dataframe()
+        if col not in df.columns:
+            return
+
+        op = DataEditLog.set_dtype(col, dtype)
+        self._edit_log.push(op)
+
+        # Apply immediately to the in-memory df
+        df_copy = df.copy()
+        if dtype == "numeric":
+            df_copy[col] = pd.to_numeric(df_copy[col], errors="coerce")
+        elif dtype == "text":
+            df_copy[col] = df_copy[col].astype(str).replace("nan", "")
+        elif dtype in ("bool", "int"):
+            # int: attempt numeric coercion then round
+            df_copy[col] = pd.to_numeric(df_copy[col], errors="coerce")
+            if dtype == "int":
+                df_copy[col] = df_copy[col].round().astype("Int64")
+
+        skip_map = self._build_workshop_skip_map(df_copy)
+        self._data_table._model.set_data(df_copy, skip_map)
+        self._data_table._update_status_label()
+        self._data_table._update_pagination_ui()
+
+        if self._data_workshop:
+            self._data_workshop.set_edit_log_count(
+                len(self._edit_log),
+                [f"{op2.op}: {op2.params}" for op2 in self._edit_log.ops],
+            )
+        self._set_status(f"Column '{col}' type set to {dtype}.")
+
+    def _on_workshop_col_rename(self, old_name: str, new_name: str) -> None:
+        """Rename a column in the table and record the operation in the edit log."""
+        if self._data_table is None:
+            return
+        # The table model might have already applied the rename (from header context menu)
+        # or it might not have (from the tools panel button).
+        # Attempt model rename — it's a no-op if already done.
+        self._data_table._model.rename_column(old_name, new_name)
+
+        op = DataEditLog.rename_col(old_name, new_name)
+        self._edit_log.push(op)
+
+        if self._data_workshop:
+            self._data_workshop.set_edit_log_count(
+                len(self._edit_log),
+                [f"{op2.op}: {op2.params}" for op2 in self._edit_log.ops],
+            )
+        self._set_status(f"Column renamed: '{old_name}' → '{new_name}'.")
+
+    def _on_workshop_col_drop(self, col_name: str) -> None:
+        """Drop a column from the table and record the operation in the edit log."""
+        if self._data_table is None:
+            return
+        # Table model may have already applied (from header context menu)
+        self._data_table._model.drop_column(col_name)
+
+        op = DataEditLog.drop_col(col_name)
+        self._edit_log.push(op)
+
+        if self._data_workshop:
+            self._data_workshop.set_edit_log_count(
+                len(self._edit_log),
+                [f"{op2.op}: {op2.params}" for op2 in self._edit_log.ops],
+            )
+        self._set_status(f"Column '{col_name}' dropped.")
+
+    def _on_data_table_cell_edited(
+        self, row_idx: int, col_name: str, value: object
+    ) -> None:
+        """
+        Called when the user double-clicks and edits a cell in the DataTableWidget.
+        Records a set_cell operation in the edit log.
+        """
+        if self._df_raw is None or self._data_table is None:
+            return
+        df = self._data_table.get_dataframe()
+        # Build op with row hash for external-change detection
+        if 0 <= row_idx < len(df):
+            df_row_series = df.iloc[row_idx]
+        else:
+            df_row_series = None
+        op = DataEditLog.set_cell(row_idx, col_name, value, df_row_series)
+        self._edit_log.push(op)
+
+        if self._data_workshop:
+            self._data_workshop.set_edit_log_count(
+                len(self._edit_log),
+                [f"{op2.op}: {op2.params}" for op2 in self._edit_log.ops],
+            )
+
+    # ══════════════════════════════════════════════════════════════════════
     # Close event — save session before exit
     # ══════════════════════════════════════════════════════════════════════
 
@@ -4472,6 +4971,8 @@ class MainWindow(QMainWindow):
                     return
             # Sync UI state into config then save
             self._sync_config_from_ui()
+            # Persist Data Workshop edit log before closing
+            self._session_state.data_edits = self._edit_log.to_list()
             SessionManager.save(self._session_state)
 
         _log.info("Application closing — session saved: %s",
