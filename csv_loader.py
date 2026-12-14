@@ -786,15 +786,32 @@ def load_trials_from_csv(
                 })
             continue
 
-        # ── 3. Check for duplicate parameter fingerprint ───────────────────
-        fp = str(sorted((k, str(v)) for k, v in params.items()))
+        # ── 3. Check for duplicate parameter + context fingerprint ─────────
+        # Context variable values are intentionally included in the fingerprint
+        # so that rows with identical controllable parameters but different
+        # context conditions (e.g. different humidity, pressure, batch purity)
+        # are treated as distinct experiments.  Only rows that share both
+        # controllable parameters AND context values are true duplicates.
+        ctx_for_fp = {
+            col: row[col]
+            for col in ctx_cols
+            if col in row.index and not pd.isna(row[col])
+        }
+        fp_parts = list(params.items()) + [
+            (f"ctx_{k}", str(v)) for k, v in ctx_for_fp.items()
+        ]
+        fp = str(sorted((k, str(v)) for k, v in fp_parts))
         if fp in seen_fingerprints:
             if skip_log is not None:
+                ctx_note = (
+                    " (including context variables)" if ctx_cols else ""
+                )
                 skip_log.append({
                     "row": display_row,
                     "reason": "Duplicate",
                     "detail": (
-                        f"Identical parameter values to row {seen_fingerprints[fp]}. "
+                        f"Identical parameter values{ctx_note} to row "
+                        f"{seen_fingerprints[fp]}. "
                         "Only the first occurrence is loaded."
                     ),
                 })
