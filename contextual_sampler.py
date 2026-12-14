@@ -255,6 +255,9 @@ class ContextualSurrogate:
         n_params = len(enabled_params)
 
         # ── Generate LHS candidates over controllable parameter space ─────────
+        # Use the allowed_subranges directly so candidates never fall in dead
+        # regions.  For each parameter we generate uniform LHS in [0,1] and
+        # then apply the same sub-range-aware rescaling used by doe_math.py.
         try:
             from scipy.stats.qmc import LatinHypercube
             sampler = LatinHypercube(d=n_params, seed=42)
@@ -264,13 +267,52 @@ class ContextualSurrogate:
             rng = np.random.default_rng(42)
             lhs = rng.random((n_candidates, n_params))
 
-        # Scale to parameter ranges
+        # Scale to parameter ranges, respecting allowed_subranges (dead regions)
         candidates = np.empty_like(lhs)
-        for j, (lo, hi, ptype) in enumerate(self._param_bounds):
-            scaled = lo + lhs[:, j] * (hi - lo)
-            if ptype == ParameterType.INT:
-                scaled = np.round(scaled).clip(lo, hi)
-            candidates[:, j] = scaled
+        for j, p in enumerate(enabled_params):
+            lo, hi, ptype = self._param_bounds[j]
+            u_col = lhs[:, j]
+
+            subranges = getattr(p, "allowed_subranges", None)
+            if subranges and len(subranges) > 1:
+                # Sub-range-aware scaling: pick sub-range proportionally, then
+                # rescale u to [0,1] within that sub-range's allocation.
+                # This mirrors the fix applied in doe_math._scale_unit_to_param.
+                widths = [max(0.0, sr.high - sr.low) for sr in subranges]
+                total = sum(widths)
+                scaled_col = np.empty(n_candidates)
+                if total <= 0:
+                    scaled_col[:] = subranges[0].low
+                else:
+                    # Precompute cumulative boundaries
+                    cum_bounds = []
+                    cum = 0.0
+                    for w in widths:
+                        cum_bounds.append(cum)
+                        cum += w / total
+                    cum_bounds.append(1.0)
+
+                    for k in range(n_candidates):
+                        u = float(u_col[k])
+                        chosen_sr = subranges[-1]
+                        chosen_prev = cum_bounds[-2]
+                        chosen_w_frac = widths[-1] / total
+                        for sr_idx, sr in enumerate(subranges):
+                            if u <= cum_bounds[sr_idx + 1]:
+                                chosen_sr = sr
+                                chosen_prev = cum_bounds[sr_idx]
+                                chosen_w_frac = widths[sr_idx] / total
+                                break
+                        local_u = (u - chosen_prev) / chosen_w_frac if chosen_w_frac > 1e-15 else 0.0
+                        v = chosen_sr.low + local_u * (chosen_sr.high - chosen_sr.low)
+                        scaled_col[k] = v
+                candidates[:, j] = scaled_col
+            else:
+                # Single range: simple linear scaling
+                scaled = lo + u_col * (hi - lo)
+                if ptype == ParameterType.INT:
+                    scaled = np.round(scaled).clip(lo, hi)
+                candidates[:, j] = scaled
 
         # ── Build feature matrix with context fixed ────────────────────────────
         n_ctx = len(self._ctx_names)

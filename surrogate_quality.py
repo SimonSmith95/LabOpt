@@ -8,7 +8,7 @@ quality badge in the Results tab.
 Public API
 ----------
 compute_surrogate_quality(study, config) -> dict
-    Keys: status ("good" | "moderate" | "poor" | "insufficient"),
+    Keys: status ("strong" | "good" | "useful" | "moderate" | "weak" | "insufficient"),
           n (int), r2 (float | None), rmse (float | None),
           pearson_r (float | None),
           y_true_holdout (np.ndarray | None), y_pred_holdout (np.ndarray | None)
@@ -18,12 +18,17 @@ predict_batch(study, config, suggestions) -> list[float | None]
     values for each dict in *suggestions*.  Returns None entries if there is
     insufficient data (< MIN_TRIALS) or a prediction fails.
 
-Thresholds
-----------
-  R² > 0.75  -> "good"      (green)
-  R² 0.50-0.75 -> "moderate"  (amber)
-  R² < 0.50  -> "poor"      (red)
-  < MIN_TRIALS completed   -> "insufficient" (grey)
+Thresholds (six-tier system)
+-----------------------------
+  R² > 0.85             -> "strong"       (dark green)
+  R² 0.70 – 0.85        -> "good"         (green)
+  R² 0.50 – 0.70        -> "useful"       (light green)
+  R² 0.30 – 0.50        -> "moderate"     (amber)
+  R² <= 0.30            -> "weak"         (red)
+  < MIN_TRIALS complete  -> "insufficient" (grey)
+
+Note: the status value "poor" does NOT exist in this module.  Any code that
+pattern-matches on "poor" will silently fail to match.
 """
 from __future__ import annotations
 
@@ -39,7 +44,7 @@ from parameter_config import ParameterConfig, ParameterType, StudyConfig
 
 MIN_TRIALS = 10           # minimum completed trials required for a rating
 
-# Five-tier R² thresholds (descending)
+# Six-tier R² thresholds (descending)
 STRONG_THRESHOLD   = 0.85  # R² above this -> "strong"
 GOOD_THRESHOLD     = 0.70  # R² above this -> "good"
 USEFUL_THRESHOLD   = 0.50  # R² above this -> "useful"
@@ -166,11 +171,11 @@ def compute_surrogate_quality(study, config: StudyConfig) -> dict:
     Returns
     -------
     dict with keys:
-        status          : "good" | "moderate" | "poor" | "insufficient"
+        status          : "strong"|"good"|"useful"|"moderate"|"weak"|"insufficient"
         n               : number of completed trials used
         r2              : mean repeated-CV R², clipped to [-1, 1] (None if insufficient)
         pearson_r       : Pearson r between CV predictions and true values (None if insufficient)
-        rmse            : training RMSE on full dataset (None if insufficient)
+        rmse            : cross-validated RMSE (honest estimate, None if insufficient)
         y_true_holdout  : np.ndarray of hold-out true values (None if insufficient)
         y_pred_holdout  : np.ndarray of hold-out RF predictions (None if insufficient)
     """
@@ -208,10 +213,19 @@ def compute_surrogate_quality(study, config: StudyConfig) -> dict:
     scores = cross_val_score(rf, X, y, cv=rkf, scoring="r2")
     r2 = float(np.clip(np.mean(scores), -1.0, 1.0))
 
-    # Training RMSE and Pearson r
+    # Cross-validated RMSE (honest generalisation estimate, not training RMSE).
+    # Training RMSE on a Random Forest is near-zero by construction (RF memorises
+    # training data), which makes it completely uninformative as a quality metric.
+    rf_rmse = RandomForestRegressor(n_estimators=100, random_state=42, n_jobs=1)
+    rmse_scores = cross_val_score(
+        rf_rmse, X, y,
+        cv=RepeatedKFold(n_splits=5, n_repeats=3, random_state=42),
+        scoring="neg_mean_squared_error",
+    )
+    rmse = float(np.sqrt(-np.mean(rmse_scores)))
+
+    # Fit the full model (needed for Pearson r via CV predictions below)
     rf.fit(X, y)
-    y_pred = rf.predict(X)
-    rmse = float(np.sqrt(np.mean((y_pred - y) ** 2)))
 
     # Use leave-one-out CV predictions for an honest Pearson r
     # (avoids over-optimism from training Pearson r)
@@ -227,7 +241,7 @@ def compute_surrogate_quality(study, config: StudyConfig) -> dict:
     except Exception:
         pearson_r = None
 
-    # Five-tier status
+    # Six-tier status
     if r2 > STRONG_THRESHOLD:
         status = "strong"
     elif r2 > GOOD_THRESHOLD:
@@ -362,7 +376,7 @@ def compare_samplers_on_data(
           "r2":             float | None,     CV R² from compute_surrogate_quality
           "rmse":           float | None,
           "pearson_r":      float | None,
-          "status":         str,              "good"|"moderate"|"poor"|"insufficient"
+          "status":         str,
           "y_true_holdout": np.ndarray|None,  hold-out true values for scatter plot
           "y_pred_holdout": np.ndarray|None,  hold-out RF predictions for scatter plot
         }

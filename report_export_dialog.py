@@ -314,6 +314,29 @@ class ReportExportDialog(QDialog):
 
         vbox.addWidget(format_grp)
 
+        # ── Report colour theme (HTML only) ───────────────────────────────
+        self._report_theme_grp = QGroupBox("Report colour theme  (HTML only)")
+        _rth = QHBoxLayout(self._report_theme_grp)
+        _rth.setSpacing(16)
+        self._rb_theme_dark  = QRadioButton("🌙  Dark  (Catppuccin Mocha)")
+        self._rb_theme_light = QRadioButton("☀  Light  (Catppuccin Latte)")
+        self._rb_theme_dark.setChecked(True)
+        self._rb_theme_dark.setToolTip(
+            "Dark background — matches the app's dark theme.\n"
+            "Best when the app is in Dark Mode."
+        )
+        self._rb_theme_light.setToolTip(
+            "White/light background — suitable for printing or\n"
+            "sharing with people who prefer light documents."
+        )
+        _rth_btns = QButtonGroup(self)
+        _rth_btns.addButton(self._rb_theme_dark)
+        _rth_btns.addButton(self._rb_theme_light)
+        _rth.addWidget(self._rb_theme_dark)
+        _rth.addWidget(self._rb_theme_light)
+        _rth.addStretch()
+        vbox.addWidget(self._report_theme_grp)
+
         # ── Validation note ────────────────────────────────────────────────
         val_sec = next((s for s in self._sections if s.key == "validation"), None)
         if val_sec and val_sec.available:
@@ -363,10 +386,19 @@ class ReportExportDialog(QDialog):
             return "excel"
         return "html"
 
+    def _selected_report_theme(self) -> str:
+        """Return ``"dark"`` or ``"light"`` for the HTML report colour theme."""
+        if getattr(self, "_rb_theme_light", None) and self._rb_theme_light.isChecked():
+            return "light"
+        return "dark"
+
     def _on_format_changed(self) -> None:
         """Update UI when the export format radio buttons change."""
         is_html = self._rb_html.isChecked()
         self._fmt_note.setVisible(not is_html)
+        # Show the colour-theme selector only for HTML exports
+        if hasattr(self, "_report_theme_grp"):
+            self._report_theme_grp.setVisible(is_html)
         # Rename the export button to reflect chosen format
         fmt = self._selected_format()
         labels = {"html": "Export HTML", "csv": "Export CSV", "excel": "Export Excel"}
@@ -515,6 +547,7 @@ class ReportExportDialog(QDialog):
                     sections,
                     self._validation_results,
                     self._selected_format(),
+                    self._selected_report_theme(),
                 )
             except Exception as exc:
                 from PySide6.QtWidgets import QMessageBox

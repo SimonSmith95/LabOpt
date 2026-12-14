@@ -78,14 +78,17 @@ def _pooled_noise_std(
         return 0, None
 
     variances: List[float] = []
+    dofs: List[int] = []
     try:
         grouped = work.groupby(group_cols, dropna=False, sort=False)
         for _, grp in grouped:
             vals = grp[obj_col].dropna()
-            if len(vals) >= 2:
+            n = len(vals)
+            if n >= 2:
                 var = float(vals.var(ddof=1))
                 if np.isfinite(var):
                     variances.append(var)
+                    dofs.append(n - 1)   # degrees of freedom for this group
     except Exception:
         return 0, None
 
@@ -93,7 +96,14 @@ def _pooled_noise_std(
     if n_groups < 2:
         return n_groups, None
 
-    pooled = float(np.sqrt(np.mean(variances)))
+    # Cochran pooled standard deviation: weighted by degrees of freedom.
+    # Using the unweighted mean of variances (old formula) is incorrect for
+    # unequal group sizes — it overweights small groups.
+    total_dof = sum(dofs)
+    if total_dof == 0:
+        return n_groups, None
+    pooled_var = sum(d * v for d, v in zip(dofs, variances)) / total_dof
+    pooled = float(np.sqrt(pooled_var))
     return n_groups, (pooled if np.isfinite(pooled) else None)
 
 

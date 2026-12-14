@@ -136,9 +136,14 @@ def _apply_equality_constraint(params: dict, c: ParameterConstraint) -> None:
 
         if free_in_expr and abs(offset) > 1e-15:
             scale = c.target / offset
-            for p in free_in_expr:
-                if isinstance(params.get(p), (int, float)):
-                    params[p] = params[p] * scale
+            # Guard: only apply proportional rescaling when scale is positive.
+            # A negative scale (which occurs when target < 0 and offset > 0, or
+            # target > 0 and offset < 0) would flip parameter signs, producing
+            # physically nonsensical values (e.g. negative concentrations).
+            if scale > 0:
+                for p in free_in_expr:
+                    if isinstance(params.get(p), (int, float)):
+                        params[p] = params[p] * scale
         residual_val = 0.0
 
     params[residual] = max(0.0, residual_val)

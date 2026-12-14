@@ -402,6 +402,279 @@ QFrame[frameShape="4"], QFrame[frameShape="5"] {
 }
 """
 
+LIGHT_STYLESHEET = """
+/* ── Base ── */
+QMainWindow, QWidget {
+    background-color: #eff1f5;
+    color: #4c4f69;
+}
+/* ── Dock widgets ── */
+QDockWidget {
+    background-color: #eff1f5;
+    color: #4c4f69;
+    titlebar-close-icon: none;
+    titlebar-normal-icon: none;
+}
+QDockWidget::title {
+    background-color: #e6e9ef;
+    padding: 4px 8px;
+    font-weight: bold;
+}
+/* ── Group boxes ── */
+QGroupBox {
+    border: 1px solid #bcc0cc;
+    border-radius: 5px;
+    margin-top: 10px;
+    color: #5c5f77;
+}
+QGroupBox::title {
+    subcontrol-origin: margin;
+    left: 8px;
+    padding: 0 4px;
+    color: #1e66f5;
+}
+/* ── Buttons ── */
+QPushButton {
+    background-color: #e6e9ef;
+    color: #4c4f69;
+    border: 1px solid #bcc0cc;
+    border-radius: 5px;
+    padding: 5px 12px;
+}
+QPushButton:hover {
+    background-color: #ccd0da;
+    border-color: #1e66f5;
+}
+QPushButton:pressed {
+    background-color: #eff1f5;
+}
+QPushButton:disabled {
+    color: #9ca0b0;
+    background-color: #eff1f5;
+    border-color: #e6e9ef;
+}
+QPushButton:checked {
+    background-color: #1e66f5;
+    color: #eff1f5;
+    border-color: #1e66f5;
+}
+/* ── Combo boxes ── */
+QComboBox {
+    background-color: #e6e9ef;
+    color: #4c4f69;
+    border: 1px solid #bcc0cc;
+    border-radius: 4px;
+    padding: 3px 8px;
+    selection-background-color: #1e66f5;
+}
+QComboBox::drop-down {
+    border: none;
+    width: 20px;
+}
+QComboBox QAbstractItemView {
+    background-color: #eff1f5;
+    color: #4c4f69;
+    selection-background-color: #1e66f5;
+    selection-color: #eff1f5;
+    border: 1px solid #bcc0cc;
+}
+/* ── Spin boxes ── */
+QSpinBox, QDoubleSpinBox, QLineEdit {
+    background-color: #e6e9ef;
+    color: #4c4f69;
+    border: 1px solid #bcc0cc;
+    border-radius: 4px;
+    padding: 3px 6px;
+    selection-background-color: #1e66f5;
+}
+QSpinBox::up-button, QSpinBox::down-button,
+QDoubleSpinBox::up-button, QDoubleSpinBox::down-button {
+    background-color: #ccd0da;
+    border: 1px solid #acb0be;
+    border-radius: 2px;
+    width: 16px;
+}
+QSpinBox::up-button:hover, QSpinBox::down-button:hover,
+QDoubleSpinBox::up-button:hover, QDoubleSpinBox::down-button:hover {
+    background-color: #1e66f5;
+    border-color: #1e66f5;
+}
+/* ── Labels ── */
+QLabel {
+    color: #4c4f69;
+}
+/* ── Checkboxes & radio buttons ── */
+QCheckBox, QRadioButton {
+    color: #4c4f69;
+    spacing: 6px;
+}
+QCheckBox::indicator, QRadioButton::indicator {
+    width: 14px;
+    height: 14px;
+    border: 1px solid #bcc0cc;
+    border-radius: 3px;
+    background-color: #e6e9ef;
+}
+QCheckBox::indicator:checked {
+    background-color: #1e66f5;
+    border-color: #1e66f5;
+}
+QRadioButton::indicator {
+    border-radius: 7px;
+}
+QRadioButton::indicator:checked {
+    background-color: #1e66f5;
+    border-color: #1e66f5;
+}
+/* ── Tables ── */
+QTableWidget, QTableView {
+    background-color: #eff1f5;
+    color: #4c4f69;
+    gridline-color: #e6e9ef;
+    border: 1px solid #bcc0cc;
+    border-radius: 4px;
+    alternate-background-color: #e6e9ef;
+}
+QTableWidget::item, QTableView::item {
+    padding: 4px;
+}
+QTableWidget::item:selected, QTableView::item:selected {
+    background-color: #1e66f5;
+    color: #eff1f5;
+}
+QHeaderView::section {
+    background-color: #e6e9ef;
+    color: #1e66f5;
+    border: 1px solid #bcc0cc;
+    padding: 5px;
+    font-weight: bold;
+}
+/* ── Scroll bars ── */
+QScrollBar:vertical {
+    background-color: #eff1f5;
+    width: 10px;
+    border-radius: 5px;
+}
+QScrollBar::handle:vertical {
+    background-color: #bcc0cc;
+    border-radius: 5px;
+    min-height: 20px;
+}
+QScrollBar::handle:vertical:hover {
+    background-color: #9ca0b0;
+}
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
+QScrollBar:horizontal {
+    background-color: #eff1f5;
+    height: 10px;
+    border-radius: 5px;
+}
+QScrollBar::handle:horizontal {
+    background-color: #bcc0cc;
+    border-radius: 5px;
+    min-width: 20px;
+}
+QScrollBar::handle:horizontal:hover {
+    background-color: #9ca0b0;
+}
+QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width: 0; }
+/* ── Tabs ── */
+QTabWidget::pane {
+    border: 1px solid #bcc0cc;
+    border-radius: 4px;
+    background-color: #eff1f5;
+}
+QTabBar::tab {
+    background-color: #e6e9ef;
+    color: #5c5f77;
+    padding: 6px 14px;
+    border: 1px solid #bcc0cc;
+    border-bottom: none;
+    border-radius: 4px 4px 0 0;
+}
+QTabBar::tab:selected {
+    background-color: #eff1f5;
+    color: #4c4f69;
+    border-bottom: 2px solid #1e66f5;
+}
+QTabBar::tab:hover:!selected {
+    background-color: #ccd0da;
+}
+/* ── Menu bar ── */
+QMenuBar {
+    background-color: #eff1f5;
+    color: #4c4f69;
+    border-bottom: 1px solid #e6e9ef;
+}
+QMenuBar::item:selected {
+    background-color: #e6e9ef;
+    border-radius: 3px;
+}
+QMenu {
+    background-color: #eff1f5;
+    color: #4c4f69;
+    border: 1px solid #bcc0cc;
+    border-radius: 6px;
+    padding: 4px;
+}
+QMenu::item:selected {
+    background-color: #1e66f5;
+    color: #eff1f5;
+    border-radius: 3px;
+}
+QMenu::separator {
+    height: 1px;
+    background-color: #bcc0cc;
+    margin: 4px 8px;
+}
+/* ── Toolbar ── */
+QToolBar {
+    background-color: #e6e9ef;
+    border-bottom: 1px solid #e6e9ef;
+    spacing: 4px;
+    padding: 3px;
+}
+QToolBar QToolButton {
+    background-color: transparent;
+    color: #4c4f69;
+    border-radius: 4px;
+    padding: 4px 8px;
+}
+QToolBar QToolButton:hover {
+    background-color: #ccd0da;
+}
+/* ── Status bar ── */
+QStatusBar {
+    background-color: #e6e9ef;
+    color: #5c5f77;
+    border-top: 1px solid #bcc0cc;
+}
+/* ── Scroll area ── */
+QScrollArea {
+    border: none;
+    background-color: #eff1f5;
+}
+/* ── Text browser (docs viewer) ── */
+QTextBrowser {
+    background-color: #eff1f5;
+    color: #4c4f69;
+    border: 1px solid #bcc0cc;
+    border-radius: 4px;
+    font-size: 13px;
+    selection-background-color: #1e66f5;
+    selection-color: #eff1f5;
+}
+/* ── Dialog ── */
+QDialog {
+    background-color: #eff1f5;
+    color: #4c4f69;
+}
+/* ── Frame separators ── */
+QFrame[frameShape="4"], QFrame[frameShape="5"] {
+    color: #bcc0cc;
+}
+"""
+
 # Warning / banner colours per theme
 _WARN_STYLE_DARK  = (
     "background:#3d2e00; color:#ffc107; padding:6px; border-radius:4px; border:1px solid #ffc107;"
@@ -2908,8 +3181,27 @@ class MainWindow(QMainWindow):
                         len(self._edit_log),
                         [f"{op.op}: {op.params}" for op in self._edit_log.ops],
                     )
+                # ── Detect new rows in the file not yet in the study ─────────
+                # This handles the common workflow: user asks for a batch, runs
+                # experiments, adds rows to the CSV, then reloads the session.
+                # We compare what COULD be loaded against what IS in the study.
+                self._check_new_csv_rows_on_load(df, cfg)
             except Exception:
                 pass
+
+        elif state.csv_path and not os.path.exists(state.csv_path):
+            # File path is remembered but the file no longer exists on disk.
+            # Show a clear, actionable notice instead of silently ignoring it.
+            self._csv_path_label.setText(
+                f"  ⚠ File not found: {os.path.basename(state.csv_path)}"
+            )
+            self._csv_path_label.setStyleSheet("color: #f38ba8; font-size: 11px;")
+            self._set_status(
+                f"Data file not found: {state.csv_path}  "
+                "— session loaded from database. "
+                "Use File → Load Data File… to reconnect it."
+            )
+            _log.warning("Session data file missing on reload: %s", state.csv_path)
 
         # Check for pending batch — update toolbar button and optional banner
         self._update_pending_btn_state()
@@ -2929,6 +3221,13 @@ class MainWindow(QMainWindow):
 
         # Refresh Benchmark + Sampler Compare tabs with the loaded study
         self._design_space_panel.set_study(self._study, cfg)
+
+        # Render all analysis plots (convergence, design space pairplot,
+        # correlation matrix, parameter importance) using the loaded data.
+        # Without this call the analysis tab only shows placeholders on reload
+        # even though the study is fully populated.
+        if self._df is not None:
+            self._refresh_design_space()
 
         _log.info(
             "Session loaded: %s  (%d trials)",
@@ -3640,6 +3939,7 @@ class MainWindow(QMainWindow):
         sections: set,
         validation_results=None,
         fmt: str = "html",
+        theme: str = "dark",
     ) -> None:
         """
         Generate and save a report with the given sections.
@@ -3732,6 +4032,19 @@ class MainWindow(QMainWindow):
 
         trials_df = pd.DataFrame(trials_rows)
 
+        # ── Temporarily switch to the export palette for figure rendering ──
+        # HTML reports embed figures as base64 PNGs.  fig_to_base64() is called
+        # inside generate_report(), so the figures must already be rendered in the
+        # export palette BEFORE that call.  We switch the module-level colour
+        # globals now, run all widget refreshes, then restore after generate_report
+        # returns (at which point all PNGs have been captured).
+        import design_space_widget as _dsw
+        app_dark    = self._dark_mode_action.isChecked()
+        export_dark = (theme != "light")
+        _switch_palette = (fmt == "html") and (export_dark != app_dark)
+        if _switch_palette:
+            _dsw.set_plot_theme(export_dark)
+
         # ── Collect figures ────────────────────────────────────────────────
         # NOTE: We force-refresh each widget before collecting its figure.
         # We do NOT use canvas.isVisible() because that returns False for any
@@ -3775,17 +4088,33 @@ class MainWindow(QMainWindow):
                     objectives=cfg.objectives,
                     suggestions=None,
                 )
-                # Collect each sub-widget figure if its canvas was drawn
-                # (placeholder hidden means data exists and figure was rendered)
+                # Collect each sub-widget figure if it was rendered by refresh().
+                # Use _fig is not None as the guard — simpler and correct.
+                # The old condition "not placeholder.isHidden() OR canvas.isVisible()"
+                # was logically inverted: it captured even when no figure existed.
                 ds_w = self._design_space_dlg._widget
-                if not ds_w._placeholder.isHidden() or ds_w._canvas.isHidden() is False:
+                if getattr(ds_w, "_fig", None) is not None:
                     figures["design_space"] = ds_w._fig
 
                 corr_w = self._design_space_dlg._corr_widget
+                # Force-render if deferred (user may not have visited the tab yet)
+                if getattr(corr_w, '_needs_redraw', False):
+                    corr_w._needs_redraw = False
+                    try:
+                        corr_w._redraw()
+                    except Exception:
+                        pass
                 if not corr_w._placeholder.isVisible():
                     figures["correlation"] = corr_w._fig
 
                 imp_w = self._design_space_dlg._importance_widget
+                # Force-render if deferred
+                if getattr(imp_w, '_needs_redraw', False):
+                    imp_w._needs_redraw = False
+                    try:
+                        imp_w._redraw()
+                    except Exception:
+                        pass
                 if not imp_w._placeholder.isVisible():
                     figures["importance"] = imp_w._fig
             except Exception:
@@ -3842,13 +4171,46 @@ class MainWindow(QMainWindow):
                 metadata, trials_df, figures, best_rows,
                 sections=sections,
                 health_report=health_report,
+                theme=theme,
             )
         except Exception as exc:
+            # Restore app palette on error so the UI doesn't stay in export theme
+            if _switch_palette:
+                _dsw.set_plot_theme(app_dark)
             QMessageBox.critical(
                 self, "Report Error",
                 f"Failed to generate report:\n{exc}"
             )
             return
+
+        # ── Restore app display palette now that PNGs have been rasterised ─
+        # generate_report() calls fig_to_base64() → fig.savefig() for every
+        # figure, capturing all PNG data.  It is now safe to re-render the
+        # live widgets back to the user's chosen app palette without affecting
+        # anything that was just embedded in the HTML string.
+        if _switch_palette:
+            _dsw.set_plot_theme(app_dark)
+            try:
+                if getattr(self, "_design_space_panel", None) is not None:
+                    self._design_space_panel.apply_theme(app_dark)
+                if (getattr(self, "_design_space_dlg", None) is not None
+                        and self._design_space_dlg is not self._design_space_panel):
+                    self._design_space_dlg.apply_theme(app_dark)
+            except Exception:
+                pass
+            try:
+                from optuna.trial import TrialState as _TS_rest
+                _obj_r  = (self._session_state.study_config.objectives
+                           if self._session_state else [])
+                _comp_r = ([t for t in self._study.trials
+                            if t.state == _TS_rest.COMPLETE]
+                           if self._study else [])
+                if _comp_r and _obj_r:
+                    self._convergence_widget.refresh(self._study, _obj_r)
+                if _comp_r and len(_obj_r) >= 2:
+                    self._pareto_widget.refresh(self._study, _obj_r)
+            except Exception:
+                pass
 
         try:
             report_path = write_report(html, report_dir)
@@ -4288,6 +4650,91 @@ class MainWindow(QMainWindow):
                 break   # user chose Skip/Ignore — give up gracefully
             # else: loop continues and tries again
 
+    def _check_new_csv_rows_on_load(self, df: pd.DataFrame, cfg) -> None:
+        """
+        Called after a session reload detects the CSV file is still valid.
+
+        Compares the CSV's loadable rows against trials already in the Optuna
+        study.  If new rows with objective values exist (not yet in the study),
+        offers to import them silently — no "Apply Objectives" click needed.
+
+        Also checks whether any new rows with objective values match the
+        parameters of the pending batch (the user ran the suggested experiments
+        and added the results to the CSV).  If matches exist, the existing
+        pending-batch banner already handles this via "Load Updated CSV…", so
+        we only act when there is NO pending batch.
+
+        Non-fatal: any exception is swallowed so a bad CSV never blocks reload.
+        """
+        if not self._study or not cfg.objectives:
+            return
+        try:
+            from optuna_builder import _csv_params_to_internal, _param_fingerprint
+            from optuna_builder import build_distributions as _build_dists
+            from optuna.trial import TrialState as _TS
+
+            # Existing complete trial fingerprints
+            existing_fps = {
+                _param_fingerprint(t.params)
+                for t in self._study.trials
+                if t.state == _TS.COMPLETE
+            }
+
+            # All valid trial dicts from the current CSV
+            trial_dicts = load_trials_from_csv(df, cfg, skip_log=[])
+            if not trial_dicts:
+                return
+
+            # Find rows whose fingerprint is NOT in the existing study
+            dists = _build_dists(cfg)
+            new_dicts = []
+            for td in trial_dicts:
+                internal = _csv_params_to_internal(td["params"], cfg)
+                trial_params = {k: internal[k] for k in dists if k in internal}
+                fp = _param_fingerprint(trial_params)
+                if fp not in existing_fps:
+                    new_dicts.append(td)
+
+            if not new_dicts:
+                return   # CSV is in sync with the study — nothing to do
+
+            # Skip if there is a pending batch — the existing banner already
+            # handles that case with "Load Updated CSV…".
+            if self._session_state and self._session_state.pending_batch:
+                return
+
+            n_new = len(new_dicts)
+            fname = os.path.basename(self._csv_path or "")
+            reply = QMessageBox.question(
+                self,
+                "New Data Found",
+                f"{n_new} new row(s) in '{fname}' are not yet in the study.\n\n"
+                "These are rows that were added to the file after the last "
+                "'Apply Objectives' and contain measured objective values.\n\n"
+                "Import them into the surrogate model now?\n\n"
+                "You can always import them later via 'Rebuild from CSV' "
+                "in the Analysis tab.",
+                QMessageBox.Yes | QMessageBox.No,
+            )
+            if reply == QMessageBox.Yes:
+                added, skipped = load_historical_trials(
+                    self._study, new_dicts, cfg
+                )
+                self._refresh_results_tables()
+                self._update_status_bar()
+                if self._df is not None:
+                    self._refresh_design_space()
+                self._set_status(
+                    f"Imported {added} new trial(s) from '{fname}'. "
+                    f"Session updated."
+                )
+                _log.info(
+                    "New CSV rows imported on session load: %d added, %d skipped.",
+                    added, skipped,
+                )
+        except Exception as exc:
+            _log.debug("_check_new_csv_rows_on_load: %s", exc)
+
     def _refresh_design_space(
         self, suggestions: Optional[List[dict]] = None
     ) -> None:
@@ -4546,7 +4993,42 @@ class MainWindow(QMainWindow):
         """Apply dark or light theme to the whole application and update themed widgets."""
         app = QApplication.instance()
         if app is not None:
-            app.setStyleSheet(DARK_STYLESHEET if dark else "")
+            app.setStyleSheet(DARK_STYLESHEET if dark else LIGHT_STYLESHEET)
+
+        # Update matplotlib plot themes (Catppuccin Mocha ↔ Catppuccin Latte)
+        try:
+            import design_space_widget as _dsw
+            _dsw.set_plot_theme(dark)
+        except Exception:
+            pass
+        # Cascade to all embedded plot widgets
+        if getattr(self, "_design_space_panel", None) is not None:
+            try:
+                self._design_space_panel.apply_theme(dark)
+            except Exception:
+                pass
+
+        # Re-render convergence / pareto plots with the new palette.
+        # These widgets store no reference to the study, so we pass it here.
+        if self._study and self._session_state:
+            try:
+                from optuna.trial import TrialState as _TS_theme
+                _obj_th  = self._session_state.study_config.objectives
+                _comp_th = [t for t in self._study.trials
+                            if t.state == _TS_theme.COMPLETE]
+                if _comp_th and _obj_th:
+                    self._convergence_widget.refresh(self._study, _obj_th)
+                if _comp_th and len(_obj_th) >= 2:
+                    self._pareto_widget.refresh(self._study, _obj_th)
+            except Exception:
+                pass
+
+        # Data workshop table uses hardcoded QColor — not covered by stylesheet
+        if getattr(self, "_data_table", None) is not None:
+            try:
+                self._data_table.apply_theme(dark)
+            except Exception:
+                pass
 
         # Warning label (theme-specific amber style)
         self._warning_label.setStyleSheet(

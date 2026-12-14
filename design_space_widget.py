@@ -51,15 +51,41 @@ from PySide6.QtWidgets import (
 
 from parameter_config import ObjectiveConfig, ParameterConfig, ParameterType
 
-# ── Catppuccin Mocha palette ──────────────────────────────────────────────────
-_BG      = "#1e1e2e"   # base background
-_AX_BG   = "#181825"   # axis background (slightly darker)
-_GRID    = "#313244"   # grid / spine colour
-_FG      = "#cdd6f4"   # foreground text
-_HIST    = "#89b4fa"   # historical data points (blue)
-_PARETO  = "#a6e3a1"   # pareto-optimal points (green)
-_SUGGEST = "#f38ba8"   # suggested batch points (red/pink)
-_SUGGEST2 = "#fab387"  # second suggestion colour if needed (peach)
+# ── Theme palettes ────────────────────────────────────────────────────────────
+# Dark: Catppuccin Mocha  |  Light: Catppuccin Latte
+#
+# These are plain module-level variables.  Python resolves them at *call time*
+# inside function bodies, so all draw methods automatically pick up the new
+# palette after set_plot_theme() reassigns them — no other changes needed.
+_BG       = "#1e1e2e"   # base background
+_AX_BG    = "#181825"   # axis background (slightly darker)
+_GRID     = "#313244"   # grid / spine colour
+_FG       = "#cdd6f4"   # foreground text
+_HIST     = "#89b4fa"   # historical data points (blue)
+_PARETO   = "#a6e3a1"   # pareto-optimal points (green)
+_SUGGEST  = "#f38ba8"   # suggested batch points (red/pink)
+_SUGGEST2 = "#fab387"   # second suggestion colour (peach)
+
+
+def set_plot_theme(dark: bool) -> None:
+    """
+    Switch all plot widgets to dark (Catppuccin Mocha) or light (Catppuccin Latte).
+
+    Call from ``MainWindow._apply_theme()`` before triggering widget redraws so
+    every draw method picks up the updated palette automatically.
+    """
+    global _BG, _AX_BG, _GRID, _FG, _HIST, _PARETO, _SUGGEST, _SUGGEST2
+    if dark:
+        _BG, _AX_BG, _GRID = "#1e1e2e", "#181825", "#313244"
+        _FG                 = "#cdd6f4"
+        _HIST,  _PARETO     = "#89b4fa", "#a6e3a1"
+        _SUGGEST, _SUGGEST2 = "#f38ba8", "#fab387"
+    else:
+        # Catppuccin Latte (light)
+        _BG, _AX_BG, _GRID = "#eff1f5", "#e6e9ef", "#bcc0cc"
+        _FG                 = "#4c4f69"
+        _HIST,  _PARETO     = "#1e66f5", "#40a02b"
+        _SUGGEST, _SUGGEST2 = "#d20f39", "#fe640b"
 
 
 class DesignSpaceWidget(QWidget):
@@ -217,6 +243,14 @@ class DesignSpaceWidget(QWidget):
         self._canvas.draw_idle()
         self._canvas.hide()
         self._placeholder.show()
+
+    def apply_theme(self, dark: bool) -> None:
+        """Update figure background and redraw for the new palette."""
+        self._fig.set_facecolor(_BG)
+        self._canvas.setStyleSheet(f"background-color: {_BG};")
+        self._placeholder.setStyleSheet(f"color: {_FG}; font-size: 13px; font-style: italic;")
+        if self._df is not None and self._params:
+            self._redraw()
 
     # ══════════════════════════════════════════════════════════════════════
     # Internal: choose & dispatch to the right plot type
@@ -762,6 +796,16 @@ class CorrelationWidget(QWidget):
         self._canvas.hide()
         self._placeholder.show()
 
+    def apply_theme(self, dark: bool) -> None:
+        """Update figure background; mark for redraw on next tab-select."""
+        self._fig.set_facecolor(_BG)
+        self._canvas.setStyleSheet(f"background-color: {_BG};")
+        self._placeholder.setStyleSheet(f"color: {_FG}; font-size: 13px; font-style: italic;")
+        if self._df is not None:
+            self._needs_redraw = True
+            if self._canvas.isVisible():
+                self._redraw()
+
     # ── Internal ───────────────────────────────────────────────────────────
 
     def _redraw(self) -> None:
@@ -1008,6 +1052,14 @@ class ConvergenceWidget(QWidget):
         self._canvas.hide()
         self._placeholder.show()
 
+    def apply_theme(self, dark: bool) -> None:
+        """Update figure background colour; axes will be re-themed on next refresh()."""
+        self._fig.set_facecolor(_BG)
+        self._canvas.setStyleSheet(f"background-color: {_BG};")
+        self._placeholder.setStyleSheet(f"color: {_FG}; font-size: 13px; font-style: italic;")
+        if self._canvas.isVisible():
+            self._canvas.draw_idle()
+
 
 # ══════════════════════════════════════════════════════════════════════════════
 # Parameter Importance Widget (Feature 3)
@@ -1110,6 +1162,16 @@ class ImportanceWidget(QWidget):
             f"Not enough data — need {self.MIN_TRIALS}+ completed rows."
         )
         self._placeholder.show()
+
+    def apply_theme(self, dark: bool) -> None:
+        """Update figure background; mark for redraw on next tab-select."""
+        self._fig.set_facecolor(_BG)
+        self._canvas.setStyleSheet(f"background-color: {_BG};")
+        self._placeholder.setStyleSheet(f"color: {_FG}; font-size: 13px; font-style: italic;")
+        if self._df is not None:
+            self._needs_redraw = True
+            if self._canvas.isVisible():
+                self._redraw()
 
     # ── Internal ───────────────────────────────────────────────────────────
 
@@ -1834,6 +1896,14 @@ class ParetoWidget(QWidget):
         )
         self._placeholder.show()
 
+    def apply_theme(self, dark: bool) -> None:
+        """Update figure background colour; axes will be re-themed on next refresh()."""
+        self._fig.set_facecolor(_BG)
+        self._canvas.setStyleSheet(f"background-color: {_BG};")
+        self._placeholder.setStyleSheet(f"color: {_FG}; font-size: 13px; font-style: italic;")
+        if self._canvas.isVisible():
+            self._canvas.draw_idle()
+
     # ── Internal ───────────────────────────────────────────────────────────
 
     def _redraw(self) -> None:
@@ -2310,6 +2380,15 @@ class BenchmarkWidget(QWidget):
         self._placeholder.show()
         self._status_lbl.setText("")
 
+    def apply_theme(self, dark: bool) -> None:
+        """Update figure background and label colours for the new palette."""
+        self._fig.set_facecolor(_BG)
+        self._canvas.setStyleSheet(f"background-color: {_BG};")
+        self._placeholder.setStyleSheet(f"color: {_FG}; font-size: 13px; font-style: italic;")
+        self._status_lbl.setStyleSheet(f"color: {_FG}; font-size: 11px;")
+        if self._canvas.isVisible():
+            self._canvas.draw_idle()
+
     # ── Actions ────────────────────────────────────────────────────────────
 
     def _action_run(self) -> None:
@@ -2684,6 +2763,15 @@ class SamplerComparisonWidget(QWidget):
             "Requires ≥ 10 completed trials in the active study."
         )
         self._placeholder.show()
+
+    def apply_theme(self, dark: bool) -> None:
+        """Update figure background and label colours for the new palette."""
+        self._fig.set_facecolor(_BG)
+        self._canvas.setStyleSheet(f"background-color: {_BG};")
+        self._placeholder.setStyleSheet(f"color: {_FG}; font-size: 13px; font-style: italic;")
+        self._status_lbl.setStyleSheet(f"color: {_FG}; font-size: 11px;")
+        if self._canvas.isVisible():
+            self._canvas.draw_idle()
 
     # ── Actions ────────────────────────────────────────────────────────────
 
@@ -3137,6 +3225,28 @@ class DesignSpaceDialog(QDialog):
         self._corr_widget.clear()
         self._importance_widget.clear()
         self._profiler_widget.clear()
+
+    def apply_theme(self, dark: bool) -> None:
+        """Cascade theme change to all embedded sub-widgets."""
+        for w in [
+            self._widget,
+            self._corr_widget,
+            self._convergence_widget,
+            self._importance_widget,
+            self._pareto_widget,
+            self._benchmark_widget,
+            self._sampler_compare_widget,
+        ]:
+            if hasattr(w, "apply_theme"):
+                try:
+                    w.apply_theme(dark)
+                except Exception:
+                    pass
+        # ProfilerWidget has no figure but update placeholder color
+        if hasattr(self._profiler_widget, "_placeholder"):
+            self._profiler_widget._placeholder.setStyleSheet(
+                f"color: {_FG}; font-size: 13px; font-style: italic;"
+            )
 
     def set_study(self, study, config) -> None:
         """

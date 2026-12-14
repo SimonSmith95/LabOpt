@@ -363,15 +363,25 @@ def _scale_unit_to_param(unit_sample: np.ndarray, params: list) -> pd.DataFrame:
                 if total <= 0:
                     val = subranges[0].low
                 else:
-                    # Pick subrange
+                    # Pick subrange and rescale u to [0, 1] within that subrange's
+                    # allocated slice of the unit interval.
+                    # Without rescaling, only a fraction of each subrange is reachable.
+                    prev_cum = 0.0
                     cum = 0.0
                     chosen_sr = subranges[-1]
+                    chosen_prev = 0.0
+                    chosen_w_frac = widths[-1] / total
                     for sr, w in zip(subranges, widths):
+                        prev_cum = cum
                         cum += w / total
                         if u <= cum:
                             chosen_sr = sr
+                            chosen_prev = prev_cum
+                            chosen_w_frac = w / total
                             break
-                    val = chosen_sr.low + u * (chosen_sr.high - chosen_sr.low)
+                    # Normalize u to [0, 1] within the chosen subrange's allocation
+                    local_u = (u - chosen_prev) / chosen_w_frac if chosen_w_frac > 1e-15 else 0.0
+                    val = chosen_sr.low + local_u * (chosen_sr.high - chosen_sr.low)
                 if p.ptype == ParameterType.INT:
                     val = int(round(val))
                     val = int(np.clip(val, p.full_min, p.full_max))
@@ -398,8 +408,8 @@ def _generate_lhs(params, n_points, seed, warnings):
 
 def _generate_sobol(params, n_points, seed, warnings):
     d = len(params)
-    m = max(1, math.ceil(math.log2(max(n_points, 2))))
-    actual_n = 2 ** m
+    actual_n = sobol_next_power_of_2(max(n_points, 2))
+    m = actual_n.bit_length() - 1   # actual_n = 2^m
     if actual_n != n_points:
         warnings.append(
             f"Sobol: N rounded up from {n_points} to {actual_n} (nearest power of 2)."
@@ -515,15 +525,18 @@ def _apply_equality_constraint_doe(
     params: list,
 ) -> pd.DataFrame:
     """
-    Apply an equality constraint by computing the residual parameter.
+    Apply an equality constraint by computing the residual parameter algebraically.
 
-    For compositional constraints (a + b + c = 1):
-      1. Replace the DoE values for all non-residual params in the constraint
-         expression using Dirichlet sampling so they sum to the target.
-      2. Compute the residual = target - sum(others).
+    For each DoE row:
+      1. Evaluate the constraint expression with residual = 0 to get the offset
+         contributed by all free (non-residual) parameters.
+      2. Determine the coefficient of the residual in the expression by evaluating
+         with residual = 1 and residual = 0 and taking the difference.
+      3. Set residual = (target - offset) / coefficient.
 
-    For other equality expressions the residual is computed algebraically:
-      residual = (target - eval(expr with residual=0)) / coefficient_of_residual
+    This is a purely algebraic solve — no Dirichlet or stochastic sampling is
+    performed.  The free parameters' DoE values are kept as generated; only the
+    residual column is overwritten.
     """
     residual = constraint.residual_param
     if not residual or residual not in df.columns:

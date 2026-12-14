@@ -65,7 +65,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-# ── Colour constants (Catppuccin Mocha palette) ───────────────────────────────
+# ── Colour variables (Catppuccin Mocha by default; call set_table_theme to swap) ──
+# Python resolves these names at *call time* inside the model's data() method,
+# so reassigning them via set_table_theme() immediately affects all future repaints
+# without any other changes — same technique used in design_space_widget.py.
 _COL_OK_FG        = QColor("#cdd6f4")   # normal text
 _COL_OK_BG        = QColor("#1e1e2e")   # normal background
 _COL_OK_ALT_BG    = QColor("#24243e")   # alternating normal row
@@ -73,6 +76,35 @@ _COL_WARN_BG      = QColor("#3d2000")   # rejected row background (amber-dark)
 _COL_WARN_FG      = QColor("#ffa040")   # rejected row text (amber)
 _COL_STATUS_COL   = QColor("#2a2a3e")   # status column background (slightly lighter)
 _COL_ROWNUM_COL   = QColor("#181825")   # row-number column background
+
+
+def set_table_theme(dark: bool) -> None:
+    """
+    Switch all DataTableWidget colour globals to dark (Catppuccin Mocha) or
+    light (Catppuccin Latte).
+
+    Call from ``MainWindow._apply_theme()`` **before** triggering any repaints
+    so every subsequent ``data(… BackgroundRole / ForegroundRole …)`` call picks
+    up the new palette automatically.
+    """
+    global _COL_OK_FG, _COL_OK_BG, _COL_OK_ALT_BG
+    global _COL_WARN_BG, _COL_WARN_FG, _COL_STATUS_COL, _COL_ROWNUM_COL
+    if dark:
+        _COL_OK_FG        = QColor("#cdd6f4")
+        _COL_OK_BG        = QColor("#1e1e2e")
+        _COL_OK_ALT_BG    = QColor("#24243e")
+        _COL_WARN_BG      = QColor("#3d2000")
+        _COL_WARN_FG      = QColor("#ffa040")
+        _COL_STATUS_COL   = QColor("#2a2a3e")
+        _COL_ROWNUM_COL   = QColor("#181825")
+    else:                                       # Catppuccin Latte (light)
+        _COL_OK_FG        = QColor("#4c4f69")
+        _COL_OK_BG        = QColor("#eff1f5")
+        _COL_OK_ALT_BG    = QColor("#e6e9ef")
+        _COL_WARN_BG      = QColor("#fef3c7")   # light amber
+        _COL_WARN_FG      = QColor("#92400e")   # dark amber text
+        _COL_STATUS_COL   = QColor("#e6e9ef")
+        _COL_ROWNUM_COL   = QColor("#ccd0da")
 
 # Status display text per rejection reason
 _STATUS_ICONS: Dict[str, str] = {
@@ -590,6 +622,49 @@ class DataTableWidget(QWidget):
             self._warn_lbl.show()
         else:
             self._warn_lbl.hide()
+
+    def apply_theme(self, dark: bool) -> None:
+        """
+        Switch the table to dark (Catppuccin Mocha) or light (Catppuccin Latte).
+
+        Reassigns the module-level colour globals via ``set_table_theme()`` and
+        then forces a viewport repaint so all visible cells immediately pick up
+        the new palette.  Also updates the inline stylesheets on labels that
+        are not covered by the app-level Qt stylesheet.
+
+        Call from ``MainWindow._apply_theme()`` after the global stylesheet has
+        been applied.
+        """
+        set_table_theme(dark)
+        # Repaint all visible cells without resetting the model structure
+        self._view.viewport().update()
+
+        if dark:
+            self._title_lbl.setStyleSheet(
+                "font-size: 13px; font-weight: bold; color: #cdd6f4;"
+            )
+            self._status_lbl.setStyleSheet("font-size: 11px; color: #6c6f85;")
+            self._warn_lbl.setStyleSheet(
+                "background:#3d2e00; color:#ffc107; padding:6px; "
+                "border-radius:4px; border:1px solid #ffc107;"
+            )
+            self._page_lbl.setStyleSheet("color: #bac2de; font-size: 11px;")
+            self._placeholder.setStyleSheet(
+                "color: #6c6f85; font-style: italic; font-size: 12px; padding: 60px;"
+            )
+        else:  # Catppuccin Latte
+            self._title_lbl.setStyleSheet(
+                "font-size: 13px; font-weight: bold; color: #4c4f69;"
+            )
+            self._status_lbl.setStyleSheet("font-size: 11px; color: #8c8fa1;")
+            self._warn_lbl.setStyleSheet(
+                "background:#fef3c7; color:#92400e; padding:6px; "
+                "border-radius:4px; border:1px solid #d97706;"
+            )
+            self._page_lbl.setStyleSheet("color: #5c5f77; font-size: 11px;")
+            self._placeholder.setStyleSheet(
+                "color: #8c8fa1; font-style: italic; font-size: 12px; padding: 60px;"
+            )
 
     # ── Pagination ────────────────────────────────────────────────────────────
 
