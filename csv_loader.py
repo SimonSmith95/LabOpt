@@ -507,7 +507,11 @@ def _clean_dataframe(df: pd.DataFrame) -> pd.DataFrame:
                 parsed = pd.to_numeric(stripped, errors="coerce")
                 n_original = int(df[col].notna().sum())
                 n_parsed   = int(parsed.notna().sum())
-                if n_original > 0 and n_parsed >= max(1, int(n_original * 0.8)):
+                # Require ≥10 non-null values AND ≥95% parse success before
+                # coercing to numeric.  The old 80% threshold would corrupt
+                # categorical columns that happen to contain some numeric-
+                # looking strings (e.g. ["Al", "Cu", "1,000", "2,000", ...]).
+                if n_original >= 10 and n_parsed >= max(1, int(n_original * 0.95)):
                     df[col] = parsed
             except (AttributeError, TypeError):
                 pass

@@ -70,15 +70,19 @@ def compute_required_n(
         n_raw *= 2.0          # need N per group
     n = max(2, math.ceil(n_raw))
 
-    # Effect-size classification (Cohen 1988)
+    # Effect-size classification per Cohen (1988):
+    #   d >= 0.8  → Large    (not "Very large")
+    #   d >= 0.5  → Medium   (not "Large")
+    #   d >= 0.2  → Small    (not "Medium")
+    #   d <  0.2  → Negligible
     if cohens_d >= 0.8:
-        tag = "Very large"
-    elif cohens_d >= 0.5:
         tag = "Large"
-    elif cohens_d >= 0.2:
+    elif cohens_d >= 0.5:
         tag = "Medium"
-    else:
+    elif cohens_d >= 0.2:
         tag = "Small"
+    else:
+        tag = "Negligible"
 
     return {"n": n, "cohens_d": cohens_d, "effect_tag": tag}
 

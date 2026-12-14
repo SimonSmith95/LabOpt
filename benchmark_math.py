@@ -343,7 +343,15 @@ def _hv_2d(pts: np.ndarray, ref: np.ndarray) -> float:
 
 
 def _hv_mc(pts: np.ndarray, ref: np.ndarray, n_samples: int = 50_000) -> float:
-    """Monte Carlo hypervolume approximation for m ≥ 3."""
+    """
+    Monte Carlo hypervolume approximation for m ≥ 3.
+
+    Note: uses a fixed internal seed (seed=0) for reproducibility.  Successive
+    calls with identical inputs always return the same approximation.  This is
+    intentional — results do not change between runs of the application.
+    If the approximation variance matters, increase n_samples rather than
+    calling the function multiple times.
+    """
     rng = np.random.default_rng(seed=0)
     lo = pts.min(axis=0)
     hi = ref

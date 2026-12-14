@@ -142,6 +142,93 @@ footer {
 }
 """
 
+# Dark alias — same as _CSS above; kept for explicit usage
+_CSS_DARK = _CSS
+
+# Light theme — Catppuccin Latte
+_CSS_LIGHT = """
+body {
+    font-family: "Segoe UI", Arial, sans-serif;
+    font-size: 13px;
+    background: #eff1f5;
+    color: #4c4f69;
+    margin: 0;
+    padding: 0;
+}
+.page { max-width: 1100px; margin: 0 auto; padding: 24px 32px 48px; }
+h1 { color: #1e66f5; border-bottom: 2px solid #bcc0cc; padding-bottom: 8px; }
+h2 { color: #1e66f5; border-bottom: 1px solid #ccd0da; padding-bottom: 4px;
+     margin-top: 36px; }
+h3 { color: #7287fd; margin-top: 20px; }
+table {
+    border-collapse: collapse;
+    width: 100%;
+    margin: 10px 0 20px;
+    font-size: 12px;
+}
+th {
+    background: #e6e9ef;
+    color: #1e66f5;
+    font-weight: bold;
+    padding: 7px 10px;
+    border: 1px solid #bcc0cc;
+    text-align: left;
+}
+td {
+    padding: 6px 10px;
+    border: 1px solid #ccd0da;
+}
+tr:nth-child(even) td { background: #e6e9ef; }
+tr:hover td { background: #ccd0da; }
+.meta-grid {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 6px 20px;
+    margin: 12px 0 24px;
+    font-size: 13px;
+}
+.meta-key { color: #1e66f5; font-weight: bold; }
+.meta-val { color: #4c4f69; }
+.fig-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin: 16px 0;
+}
+.fig-box {
+    flex: 1 1 480px;
+    min-width: 300px;
+    background: #e6e9ef;
+    border: 1px solid #bcc0cc;
+    border-radius: 6px;
+    overflow: hidden;
+}
+.fig-caption {
+    background: #ccd0da;
+    color: #5c5f77;
+    font-size: 11px;
+    padding: 5px 10px;
+    text-align: center;
+}
+.fig-box img { width: 100%; display: block; }
+.placeholder {
+    color: #9ca0b0;
+    font-style: italic;
+    margin: 10px 0;
+}
+.badge-good    { color: #40a02b; font-weight: bold; }
+.badge-moderate{ color: #df8e1d; font-weight: bold; }
+.badge-poor    { color: #d20f39; font-weight: bold; }
+footer {
+    margin-top: 40px;
+    border-top: 1px solid #ccd0da;
+    padding-top: 10px;
+    color: #9ca0b0;
+    font-size: 11px;
+    text-align: center;
+}
+"""
+
 
 def _html_table(df: pd.DataFrame, max_rows: int = 200) -> str:
     """Render a DataFrame as an HTML table (max *max_rows* rows)."""
@@ -201,6 +288,7 @@ def generate_report(
     best_rows: List[dict],
     sections: Optional[set] = None,
     health_report: Optional[dict] = None,
+    theme: str = "dark",
 ) -> str:
     """
     Build a self-contained HTML report of an optimisation session.
@@ -447,6 +535,7 @@ def generate_report(
     _plots_section  = f"<h2>Plots</h2>\n{fig_rows_html}"               if _in("convergence") or _in("design_space") or _in("pareto_front") else ""
     _val_section    = val_html                                           if _in("validation")   else ""
 
+    _report_css = _CSS_LIGHT if theme == "light" else _CSS_DARK
     html = f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -454,7 +543,7 @@ def generate_report(
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LabOpt Report — {session_name}</title>
 <style>
-{_CSS}
+{_report_css}
 </style>
 </head>
 <body>
